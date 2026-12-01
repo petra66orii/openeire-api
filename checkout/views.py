@@ -1199,6 +1199,20 @@ class StripeWebhookView(APIView):
             )
         return True
 
+    def _handle_checkout_session(self, request, session):
+        with transaction.atomic():
+            handled = self._handle_realestate_deposit_payment(session)
+        if not handled:
+            self._handle_license_payment(request, session)
+
+    def _handle_invoice(self, event_type, invoice):
+        with transaction.atomic():
+            self._handle_realestate_invoice_event(event_type, invoice)
+
+    def _handle_reversal(self, event_type, stripe_object):
+        with transaction.atomic():
+            self._handle_realestate_reversal_event(event_type, stripe_object)
+
     def post(self, request):
         stripe.api_key = settings.STRIPE_SECRET_KEY
         webhook_secret = settings.STRIPE_WEBHOOK_SECRET
@@ -1682,21 +1696,11 @@ class StripeWebhookView(APIView):
                             )
 
             elif event_type == 'checkout.session.completed':
-                session = event['data']['object']
-                with transaction.atomic():
-                    handled_realestate_deposit = self._handle_realestate_deposit_payment(session)
-                if not handled_realestate_deposit:
-                    self._handle_license_payment(request, session)
+                self._handle_checkout_session(request, event['data']['object'])
             elif event_type.startswith('invoice.'):
-                stripe_invoice = event['data']['object']
-                with transaction.atomic():
-                    self._handle_realestate_invoice_event(event_type, stripe_invoice)
+                self._handle_invoice(event_type, event['data']['object'])
             elif event_type.startswith('charge.'):
-                stripe_object = event['data']['object']
-                with transaction.atomic():
-                    self._handle_realestate_reversal_event(
-                        event_type, stripe_object
-                    )
+                self._handle_reversal(event_type, event['data']['object'])
         except DRFValidationError as e:
             processing_error = str(e.detail if hasattr(e, "detail") else e)
             # A signed, successful PaymentIntent backed by a checkout snapshot

@@ -76,6 +76,12 @@ If a variable is not set in code defaults and your environment requires it, trea
 
 ## 2. Database Setup
 
+Authentication uses Simple JWT's blacklist tables. Run `python manage.py migrate
+--noinput` in the release/pre-deploy phase before serving the new application.
+Access tokens expire after 20 minutes; refresh tokens rotate and the previous
+refresh token is revoked. Run `python manage.py flushexpiredtokens` daily as
+database housekeeping (it removes only expired token records).
+
 Current `settings.py` uses SQLite:
 - Engine: `django.db.backends.sqlite3`
 - File: `db.sqlite3`

@@ -1,4 +1,3 @@
-import json
 import time
 from decimal import Decimal, ROUND_HALF_UP
 import stripe
@@ -36,7 +35,7 @@ from .models import (
     LicenceDocument,
     LicenceDeliveryToken,
 )
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join, json_script
 from django.urls import reverse
 from openeire_api.admin import custom_admin_site
 
@@ -70,11 +69,13 @@ def get_price_autofill_script():
     except Exception:
         pass 
 
+    data_script = json_script(data_map, "openeire-price-data")
+    sizes_script = json_script(valid_sizes, "openeire-size-data")
     js_script = f"""
     <script>
         (function() {{
-            const dataMap = {json.dumps(data_map)};
-            const validSizes = {json.dumps(valid_sizes)};
+            const dataMap = JSON.parse(document.getElementById('openeire-price-data').textContent);
+            const validSizes = JSON.parse(document.getElementById('openeire-size-data').textContent);
 
             // 👇 Helper function to hide/disable invalid sizes
             function filterSizeDropdown(matInput, szInput) {{
@@ -170,7 +171,7 @@ def get_price_autofill_script():
         }})();
     </script>
     """
-    return mark_safe(js_script)
+    return format_html("{}{}{}", data_script, sizes_script, mark_safe(js_script))
 
 
 # --- CUSTOM FORMS ---
@@ -533,10 +534,12 @@ class LicenseRequestAdmin(admin.ModelAdmin):
         for doc in docs:
             if not doc.file:
                 continue
-            links.append(
-                f'<a href="{doc.file.url}" target="_blank" rel="noopener noreferrer">{doc.get_doc_type_display()}</a>'
-            )
-        return mark_safe("<br>".join(links) if links else "-")
+            links.append((doc.file.url, doc.get_doc_type_display()))
+        return format_html_join(
+            mark_safe("<br>"),
+            '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
+            links,
+        ) if links else "-"
     licence_documents_links.short_description = "Generated Documents"
 
     def _build_scope_snapshot(self, obj):

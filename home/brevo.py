@@ -47,11 +47,7 @@ def _is_duplicate_contact_response(response) -> bool:
 
     payload = _response_json(response)
     error_code = str(payload.get("code") or "").strip().lower()
-    message = str(payload.get("message") or _response_text(response) or "").strip().lower()
-
-    if error_code in {"duplicate_parameter", "duplicate_request"}:
-        return True
-    return "already exists" in message or "duplicate" in message
+    return error_code in {"duplicate_parameter", "duplicate_request"}
 
 
 def sync_subscriber_to_brevo(subscriber, *, allow_disabled: bool = True) -> Tuple[bool, str]:

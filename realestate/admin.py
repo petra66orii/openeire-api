@@ -9,7 +9,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.http import HttpResponse, HttpResponseRedirect
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.urls import path, reverse
 from decimal import Decimal
@@ -236,7 +236,7 @@ class RealEstateInvoiceInline(admin.TabularInline):
             links.append(format_html('<a href="{}" target="_blank" rel="noopener noreferrer">PDF</a>', obj.stripe_invoice_pdf_url))
         if obj.stripe_checkout_url:
             links.append(format_html('<a href="{}" target="_blank" rel="noopener noreferrer">Checkout</a>', obj.stripe_checkout_url))
-        return mark_safe(" · ".join(str(link) for link in links)) if links else "—"
+        return format_html_join(" · ", "{}", ((link,) for link in links)) if links else "—"
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -668,13 +668,17 @@ class RealEstateEnquiryAdmin(admin.ModelAdmin):
         for invoice in invoices:
             url = reverse("customadmin:realestate_realestateinvoice_change", args=(invoice.pk,))
             stripe_link = (
-                f' <a href="{invoice.stripe_hosted_invoice_url}" target="_blank" rel="noopener noreferrer">Stripe invoice</a>'
+                format_html(' <a href="{}" target="_blank" rel="noopener noreferrer">Stripe invoice</a>', invoice.stripe_hosted_invoice_url)
                 if invoice.stripe_hosted_invoice_url else ""
             )
             rows.append(
-                f'<li><a href="{url}">{invoice.invoice_number}</a>: EUR {invoice.total}; '
-                f'paid EUR {invoice.amount_paid}; outstanding EUR {invoice.amount_outstanding}; '
-                f'Stripe {invoice.get_stripe_sync_state_display() if invoice.stripe_sync_state != RealEstateInvoice.StripeSyncState.NEVER else invoice.stripe_invoice_status or "not created"}{stripe_link}</li>'
+                format_html(
+                    '<li><a href="{}">{}</a>: EUR {}; paid EUR {}; outstanding EUR {}; Stripe {}{}</li>',
+                    url, invoice.invoice_number, invoice.total, invoice.amount_paid,
+                    invoice.amount_outstanding,
+                    invoice.get_stripe_sync_state_display() if invoice.stripe_sync_state != RealEstateInvoice.StripeSyncState.NEVER else invoice.stripe_invoice_status or "not created",
+                    stripe_link,
+                )
             )
         guidance = {
             RealEstateEnquiry.PaymentArrangement.DEPOSIT_THEN_BALANCE: "Deposit and balance invoices; deposit is required before confirmation.",
@@ -700,7 +704,7 @@ class RealEstateEnquiryAdmin(admin.ModelAdmin):
             enquiry.get_status_display(),
             "Ready" if can_release_realestate_delivery(enquiry) else "Locked",
             "Active" if enquiry.delivery_overrides.filter(revoked_at__isnull=True).exists() else "None",
-            guidance, mark_safe("".join(rows)),
+            guidance, format_html_join("", "{}", ((row,) for row in rows)),
         )
 
     def _money(self, value):
