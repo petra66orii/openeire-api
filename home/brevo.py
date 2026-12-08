@@ -21,6 +21,24 @@ def brevo_newsletter_configured() -> bool:
     )
 
 
+REAL_ESTATE_SOURCE_PREFIX = "real_estate"
+
+
+def is_real_estate_source(source: Optional[str]) -> bool:
+    return str(source or "").strip().lower().startswith(REAL_ESTATE_SOURCE_PREFIX)
+
+
+def newsletter_list_id_for_source(source: Optional[str]):
+    """Real-estate sign-ups go to their own Brevo list so agents and sellers
+    never receive art-print offers. If that list isn't configured, return None
+    so the subscriber is kept locally (status "disabled") and can be pushed
+    later with sync_newsletter_subscribers_to_brevo, rather than landing on
+    the art-print list."""
+    if is_real_estate_source(source):
+        return getattr(settings, "BREVO_REAL_ESTATE_LIST_ID", None)
+    return getattr(settings, "BREVO_NEWSLETTER_LIST_ID", None)
+
+
 def brevo_timeout() -> tuple[float, float]:
     connect_timeout = float(getattr(settings, "BREVO_CONNECT_TIMEOUT_SECONDS", 3) or 3)
     read_timeout = float(getattr(settings, "BREVO_READ_TIMEOUT_SECONDS", 8) or 8)
@@ -60,7 +78,7 @@ def sync_subscriber_to_brevo(subscriber, *, allow_disabled: bool = True) -> Tupl
         raise RuntimeError("Brevo newsletter sync is disabled.")
 
     api_key = str(getattr(settings, "BREVO_API_KEY", "") or "").strip()
-    list_id = getattr(settings, "BREVO_NEWSLETTER_LIST_ID", None)
+    list_id = newsletter_list_id_for_source(subscriber.source)
     if not api_key or list_id in {None, ""}:
         if allow_disabled:
             subscriber.brevo_sync_status = "disabled"

@@ -55,6 +55,7 @@ approved document policy after accountant/legal confirmation.
   - `BREVO_ENABLED`
   - `BREVO_API_KEY`
   - `BREVO_NEWSLETTER_LIST_ID`
+  - `BREVO_REAL_ESTATE_LIST_ID` (optional: Brevo list for real-estate tips sign-ups; until set, those sign-ups are stored locally and can be pushed later with `sync_newsletter_subscribers_to_brevo`)
   - `BREVO_CONNECT_TIMEOUT_SECONDS` (optional)
   - `BREVO_READ_TIMEOUT_SECONDS` (optional)
 - Stripe:

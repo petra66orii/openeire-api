@@ -173,6 +173,67 @@ class NewsletterBrevoSyncTests(TestCase):
         self.assertEqual(subscriber.brevo_sync_status, "synced")
         self.assertIsNotNone(subscriber.brevo_synced_at)
 
+    @override_settings(
+        BREVO_ENABLED=True,
+        BREVO_API_KEY="brevo-key",
+        BREVO_NEWSLETTER_LIST_ID=7,
+        BREVO_REAL_ESTATE_LIST_ID=12,
+    )
+    @patch("home.brevo.requests.post")
+    def test_real_estate_signup_goes_to_real_estate_list(self, mock_post):
+        mock_response = Mock()
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        response = self.client.post(
+            self.newsletter_url,
+            data={"email": "agent@example.com", "source": "real_estate_tips"},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(payload["listIds"], [12])
+        self.assertEqual(payload["attributes"]["source"], "real_estate_tips")
+        subscriber = NewsletterSubscriber.objects.get(email="agent@example.com")
+        self.assertEqual(subscriber.brevo_sync_status, "synced")
+
+    @override_settings(
+        BREVO_ENABLED=True,
+        BREVO_API_KEY="brevo-key",
+        BREVO_NEWSLETTER_LIST_ID=7,
+        BREVO_REAL_ESTATE_LIST_ID=12,
+    )
+    @patch("home.brevo.requests.post")
+    def test_art_print_signup_still_goes_to_main_list(self, mock_post):
+        mock_response = Mock()
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        self.client.post(
+            self.newsletter_url,
+            data={"email": "collector@example.com", "source": "newsletter_modal"},
+        )
+
+        self.assertEqual(mock_post.call_args.kwargs["json"]["listIds"], [7])
+
+    @override_settings(
+        BREVO_ENABLED=True,
+        BREVO_API_KEY="brevo-key",
+        BREVO_NEWSLETTER_LIST_ID=7,
+        BREVO_REAL_ESTATE_LIST_ID=None,
+    )
+    @patch("home.brevo.requests.post")
+    def test_real_estate_signup_is_held_back_when_its_list_is_not_configured(self, mock_post):
+        response = self.client.post(
+            self.newsletter_url,
+            data={"email": "seller@example.com", "source": "real_estate_tips"},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        mock_post.assert_not_called()
+        subscriber = NewsletterSubscriber.objects.get(email="seller@example.com")
+        self.assertEqual(subscriber.brevo_sync_status, "disabled")
+
     @override_settings(BREVO_ENABLED=True, BREVO_API_KEY="brevo-key", BREVO_NEWSLETTER_LIST_ID=7)
     @patch("home.brevo.requests.post")
     def test_newsletter_backfill_dry_run_does_not_sync(self, mock_post):
