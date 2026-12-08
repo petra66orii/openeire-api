@@ -63,6 +63,12 @@ approved document policy after accountant/legal confirmation.
   contact's source attribute. Disable the frontend popup first if rolling back the feature.
   Keep the migrated API/schema to preserve independent opt-ins; the old API assumes one row
   per email and must not be redeployed after an email has subscribed to both audiences.
+- For a pre-release browser test, set `NEWSLETTER_PREVIEW_ORIGIN` on the API service to the
+  exact HTTPS preview origin, without a path or trailing slash (for PR #240:
+  `https://openeire-next-pr-240.onrender.com`). This grants browser access only for POST
+  to the public newsletter signup, not for the rest of the API, and leaves the production
+  frontend origin unchanged. Keep it unset outside the test window; remove the variable
+  and redeploy after verifying the preview sign-up and Brevo list/automation.
 - Stripe:
   - `STRIPE_PUBLIC_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
 - Launch welcome discount:
