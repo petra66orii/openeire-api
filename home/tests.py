@@ -7,7 +7,7 @@ from django.urls import reverse
 from io import StringIO
 from unittest.mock import Mock, patch
 
-from .models import NewsletterSubscriber
+from .models import NewsletterAudience, NewsletterSubscriber
 
 
 @override_settings(
@@ -164,12 +164,16 @@ class NewsletterBrevoSyncTests(TestCase):
             "message": "Contact already exists",
         }
         mock_response.raise_for_status.side_effect = RuntimeError("should not be raised")
-        mock_post.return_value = mock_response
+        membership_response = Mock(status_code=201)
+        membership_response.json.return_value = {"contacts": {"success": ["existing@example.com"], "failure": []}}
+        mock_post.side_effect = [mock_response, membership_response]
         NewsletterSubscriber.objects.create(email="existing@example.com", brevo_sync_status="")
 
         call_command("sync_newsletter_subscribers_to_brevo", stdout=StringIO())
 
         subscriber = NewsletterSubscriber.objects.get(email="existing@example.com")
+        self.assertEqual(mock_post.call_args.args[0], "https://api.brevo.com/v3/contacts/lists/7/contacts/add")
+        self.assertEqual(mock_post.call_args.kwargs["json"], {"emails": ["existing@example.com"]})
         self.assertEqual(subscriber.brevo_sync_status, "synced")
         self.assertIsNotNone(subscriber.brevo_synced_at)
 
@@ -268,3 +272,79 @@ class NewsletterBrevoSyncTests(TestCase):
         subscriber = NewsletterSubscriber.objects.get(email="keepme@example.com")
         self.assertEqual(subscriber.email, "keepme@example.com")
         self.assertEqual(subscriber.brevo_sync_status, "failed")
+
+    @override_settings(
+        BREVO_ENABLED=True,
+        BREVO_API_KEY="brevo-key",
+        BREVO_NEWSLETTER_LIST_ID=7,
+        BREVO_REAL_ESTATE_LIST_ID=None,
+    )
+    @patch("home.brevo.requests.post")
+    def test_same_email_keeps_both_audiences_independently_before_tips_list_is_set(self, mock_post):
+        mock_post.return_value = Mock(status_code=204)
+        for i, sources in enumerate((
+            ("newsletter_modal", "real_estate_tips"),
+            ("real_estate_tips", "newsletter_modal"),
+        )):
+            email = f"both-{i}@example.com"
+            for source in sources:
+                response = self.client.post(self.newsletter_url, data={"email": email, "source": source})
+                self.assertEqual(response.status_code, 201)
+            subscriptions = NewsletterSubscriber.objects.filter(email=email)
+            self.assertEqual(subscriptions.count(), 2)
+            self.assertEqual(subscriptions.get(audience=NewsletterAudience.ART_PRINTS).brevo_sync_status, "synced")
+            self.assertEqual(subscriptions.get(audience=NewsletterAudience.REAL_ESTATE).brevo_sync_status, "disabled")
+
+        self.assertEqual([call.kwargs["json"]["listIds"] for call in mock_post.call_args_list], [[7], [7]])
+        mock_post.reset_mock()
+        with override_settings(BREVO_REAL_ESTATE_LIST_ID=12, BREVO_NEWSLETTER_LIST_ID=None):
+            pending_print = NewsletterSubscriber.objects.create(email="pending-print@example.com")
+            stdout = StringIO()
+            call_command("sync_newsletter_subscribers_to_brevo", "--dry-run", stdout=stdout)
+            self.assertIn("both-0@example.com", stdout.getvalue())
+            self.assertNotIn(pending_print.email, stdout.getvalue())
+            mock_post.assert_not_called()
+            call_command("sync_newsletter_subscribers_to_brevo", stdout=StringIO())
+
+        self.assertEqual([call.kwargs["json"]["listIds"] for call in mock_post.call_args_list], [[12], [12]])
+        self.assertEqual(
+            NewsletterSubscriber.objects.filter(audience=NewsletterAudience.REAL_ESTATE, brevo_sync_status="synced").count(),
+            2,
+        )
+        pending_print.refresh_from_db()
+        self.assertEqual(pending_print.brevo_sync_status, "")
+
+    @override_settings(
+        BREVO_ENABLED=True,
+        BREVO_API_KEY="brevo-key",
+        BREVO_NEWSLETTER_LIST_ID=7,
+        BREVO_REAL_ESTATE_LIST_ID=7,
+    )
+    @patch("home.brevo.requests.post")
+    def test_tips_signup_is_not_sent_to_the_print_list_even_if_ids_match(self, mock_post):
+        result = self.client.post(
+            self.newsletter_url, data={"email": "tips@example.com", "source": "real_estate_tips"},
+        )
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.data["brevo_sync_status"], "disabled")
+        mock_post.assert_not_called()
+
+    @override_settings(
+        BREVO_ENABLED=True,
+        BREVO_API_KEY="brevo-key",
+        BREVO_NEWSLETTER_LIST_ID=7,
+        BREVO_REAL_ESTATE_LIST_ID=12,
+    )
+    @patch("home.brevo.requests.post")
+    def test_duplicate_contact_without_confirmed_membership_stays_pending(self, mock_post):
+        duplicate = Mock(status_code=400)
+        duplicate.json.return_value = {"code": "duplicate_parameter"}
+        membership = Mock(status_code=201)
+        membership.json.return_value = {"contacts": {"success": [], "failure": ["tips@example.com"]}}
+        mock_post.side_effect = [duplicate, membership]
+        result = self.client.post(
+            self.newsletter_url, data={"email": "tips@example.com", "source": "real_estate_tips"},
+        )
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.data["brevo_sync_status"], "failed")
+        self.assertEqual(mock_post.call_args.args[0], "https://api.brevo.com/v3/contacts/lists/12/contacts/add")

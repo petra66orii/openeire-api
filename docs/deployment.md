@@ -55,9 +55,14 @@ approved document policy after accountant/legal confirmation.
   - `BREVO_ENABLED`
   - `BREVO_API_KEY`
   - `BREVO_NEWSLETTER_LIST_ID`
-  - `BREVO_REAL_ESTATE_LIST_ID` (optional: Brevo list for real-estate tips sign-ups; until set, those sign-ups are stored locally and can be pushed later with `sync_newsletter_subscribers_to_brevo`)
+  - `BREVO_REAL_ESTATE_LIST_ID` (optional: a distinct Brevo list for real-estate tips; if absent or equal to the print list, tips sign-ups stay local and can be pushed later with `sync_newsletter_subscribers_to_brevo`)
   - `BREVO_CONNECT_TIMEOUT_SECONDS` (optional)
   - `BREVO_READ_TIMEOUT_SECONDS` (optional)
+- Newsletter rollout: apply the API migration and confirm the API is live before enabling the
+  property-tips frontend. Configure automations by list membership, not the shared Brevo
+  contact's source attribute. Disable the frontend popup first if rolling back the feature.
+  Keep the migrated API/schema to preserve independent opt-ins; the old API assumes one row
+  per email and must not be redeployed after an email has subscribed to both audiences.
 - Stripe:
   - `STRIPE_PUBLIC_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
 - Launch welcome discount:

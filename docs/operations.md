@@ -169,7 +169,7 @@ Operational practice:
      - `BREVO_ENABLED=true`
      - `BREVO_API_KEY`
      - `BREVO_NEWSLETTER_LIST_ID`
-     - `BREVO_REAL_ESTATE_LIST_ID` (optional: Brevo list for real-estate tips sign-ups; until set, those sign-ups are stored locally and can be pushed later with `sync_newsletter_subscribers_to_brevo`)
+     - `BREVO_REAL_ESTATE_LIST_ID` (optional: a distinct Brevo list for real-estate tips; if absent or equal to the print list, tips sign-ups stay local and can be pushed later with `sync_newsletter_subscribers_to_brevo`)
   3. Re-run the backfill:
      - `python manage.py sync_newsletter_subscribers_to_brevo`
      - or preview first with `--dry-run`
