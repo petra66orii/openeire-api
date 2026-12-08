@@ -785,6 +785,16 @@ class RealEstateEmailTemplateTests(SimpleTestCase):
         self.assertIn("Booking Agreement: attached", text)
         self.assertNotIn("attached or to follow", text)
 
+    @override_settings(EMAIL_LOGO_URL="", REALESTATE_EMAIL_LOGO_URL="")
+    @patch("realestate.emails.get_realestate_site_url", return_value="https://example.com")
+    @patch("realestate.emails.static", side_effect=ValueError("missing manifest entry"))
+    def test_missing_manifest_logo_does_not_block_email_rendering(self, static_url, _site_url):
+        from realestate.emails import get_realestate_email_logo_url
+
+        with self.assertLogs("realestate.emails", level="WARNING"):
+            self.assertEqual(get_realestate_email_logo_url(), "")
+        static_url.assert_called_once_with("emails/openeire-studios-logo.png")
+
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         DEFAULT_FROM_EMAIL="OpenÉire Studios <studio@openeire.ie>",
@@ -2621,6 +2631,26 @@ class RealEstateEnquiryTests(APITestCase):
         self.assertIsNone(enquiry.internal_notification_started_at)
         self.assertIn("smtp timeout", enquiry.enquiry_email_last_error)
         client.assert_not_called()
+
+    @patch("realestate.management.commands.retry_realestate_enquiry_emails.send_enquiry_notifications")
+    def test_scheduled_retry_leaves_terminal_enquiries_untouched(self, send_notifications):
+        from django.core.management import call_command
+
+        for status in (
+            RealEstateEnquiry.Status.COMPLETED,
+            RealEstateEnquiry.Status.CLOSED,
+            RealEstateEnquiry.Status.SPAM,
+        ):
+            RealEstateEnquiry.objects.create(
+                name="Example", email="example@example.com", phone="0871234567",
+                property_address="Main Street", county="Galway",
+                property_type="house", preferred_package="starter",
+                consent_to_contact=True, status=status,
+            )
+        call_command("retry_realestate_enquiry_emails", fail_on_error=True, stdout=StringIO())
+        send_notifications.assert_not_called()
+        self.assertEqual(RealEstateEnquiry.objects.count(), 3)
+        self.assertFalse(RealEstateEnquiry.objects.filter(client_confirmation_sent_at__isnull=False).exists())
 
     @patch("realestate.management.commands.retry_realestate_enquiry_emails.send_enquiry_notifications")
     def test_retry_command_can_fail_scheduled_run_on_delivery_error(self, send_notifications):
