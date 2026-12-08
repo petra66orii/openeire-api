@@ -653,6 +653,8 @@ BREVO_TRANSACTIONAL_ENABLED = env_bool(
     default=BREVO_ENABLED,
 )
 BREVO_NEWSLETTER_LIST_ID = _safe_int_env("BREVO_NEWSLETTER_LIST_ID", default=None)
+# Separate Brevo list for real-estate tips sign-ups (source starting "real_estate").
+BREVO_REAL_ESTATE_LIST_ID = _safe_int_env("BREVO_REAL_ESTATE_LIST_ID", default=None)
 BREVO_CONNECT_TIMEOUT_SECONDS = float(os.getenv("BREVO_CONNECT_TIMEOUT_SECONDS", "3"))
 BREVO_READ_TIMEOUT_SECONDS = float(os.getenv("BREVO_READ_TIMEOUT_SECONDS", "8"))
 if (

@@ -12,9 +12,11 @@ class NewsletterSubscriberAdmin(admin.ModelAdmin):
     list_display = (
         'email',
         'first_name',
+        'audience',
         'source',
         'brevo_sync_status',
         'brevo_synced_at',
         'created_at',
     )
+    list_filter = ('audience', 'brevo_sync_status')
     search_fields = ('email', 'first_name', 'source')

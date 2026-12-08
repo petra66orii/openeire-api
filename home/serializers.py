@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Testimonial, NewsletterSubscriber
+from .models import Testimonial, NewsletterSubscriber, newsletter_audience_for_source
 
 class TestimonialSerializer(serializers.ModelSerializer):
     class Meta:
@@ -32,6 +32,7 @@ class NewsletterSubscriberSerializer(serializers.ModelSerializer):
         }
         subscriber, created = NewsletterSubscriber.objects.get_or_create(
             email=email,
+            audience=newsletter_audience_for_source(defaults["source"]),
             defaults=defaults,
         )
         if not created:
