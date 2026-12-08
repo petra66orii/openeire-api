@@ -503,6 +503,8 @@ def _frontend_origin_from_url(value):
     return f"{parsed.scheme}://{parsed.netloc}"
 
 FRONTEND_ORIGIN = _frontend_origin_from_url(FRONTEND_URL)
+# Optional, exact HTTPS origin for the public newsletter signup only.
+NEWSLETTER_PREVIEW_ORIGIN = os.getenv("NEWSLETTER_PREVIEW_ORIGIN", "").strip()
 
 
 def require_env_in_production(name, value, *, debug, is_test_env):
