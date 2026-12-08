@@ -22,6 +22,12 @@ class Command(BaseCommand):
         pending = RealEstateEnquiry.objects.filter(
             Q(internal_notification_sent_at__isnull=True)
             | Q(client_confirmation_sent_at__isnull=True)
+        ).exclude(
+            status__in=(
+                RealEstateEnquiry.Status.COMPLETED,
+                RealEstateEnquiry.Status.CLOSED,
+                RealEstateEnquiry.Status.SPAM,
+            )
         ).order_by(
             F("enquiry_email_last_attempt_at").asc(nulls_first=True), "created_at"
         ).values_list("pk", flat=True)[: options["limit"]]

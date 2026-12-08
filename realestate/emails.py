@@ -92,9 +92,10 @@ def get_realestate_email_logo_url():
 
     site_url = get_realestate_site_url()
     if _is_public_absolute_url(site_url):
-        return build_absolute_site_url(
-            static("emails/openeire-studios-logo.png")
-        )
+        try:
+            return build_absolute_site_url(static("emails/openeire-studios-logo.png"))
+        except ValueError:
+            logger.warning("Email logo missing from collected static assets; rendering without it.")
     return ""
 
 
